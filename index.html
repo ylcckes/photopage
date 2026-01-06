@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>計畫成果照片檔案生成器 (雲端版)</title>
+  
+  <!-- 引入必要的函式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- 引入 SweetAlert2 (漂亮的彈窗) -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- 引入 Font Awesome (圖示) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  
+  <style>
+    /* ========== 全域樣式設定 (Noto Sans TC) ========== */
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f0f8ff;
+      background-image: linear-gradient(120deg, #f0f8ff 0%, #c6e2ff 100%);
+      margin: 0;
+      padding: 20px;
+      color: #333;
+      position: relative;
+      min-height: 100vh; /* 確保 footer 總是在下方 */
+      box-sizing: border-box;
+    }
+    
+    /* 標楷體模式樣式 */
+    body.font-kai {
+      font-family: 'DFKai-SB', '標楷體', serif !important;
+    }
+    /* 確保所有輸入元件也跟隨變更 */
+    body.font-kai button, 
+    body.font-kai input, 
+    body.font-kai select, 
+    body.font-kai textarea,
+    body.font-kai .cell-input {
+      font-family: 'DFKai-SB', '標楷體', serif !important;
+    }
+
+    .container {
+      width: 794px; /* A4 寬度 */
+      margin: 0 auto;
+      text-align: center;
+      background-color: #fff;
+      box-shadow: 0 0 15px rgba(0,0,0,0.2);
+      padding: 30px;
+      border-radius: 10px;
+      position: relative;
+    }
+
+    /* ========== 工具列區域 ========== */
+    
+    /* 右上角工具列 (設定、說明) */
+    .top-toolbar {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 10px;
+      z-index: 100;
+    }
+
+    /* 左上角工具列 (雲端讀檔) - 新增 */
+    .top-left-toolbar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 100;
+    }
+
+    .icon-btn {
+      background: none;
+      border: none;
+      font-size: 24px;
+      cursor: pointer;
+      color: #555;
+      transition: color 0.3s;
+      padding: 5px;
+    }
+    .icon-btn:hover {
+      color: #007bff;
+    }
+
+    /* ========== 原始 CSS 保留並微調 ========== */
+    #initialScreen { position: relative; }
+    /* 匯入按鈕 */
+    #initialScreen #importBtn {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+    }
+    
+    .hint-box {
+      border: 2px solid #000;
+      font-weight: bold;
+      padding: 10px;
+      margin: 20px auto;
+      width: 90%;
+      text-align: center;
+      background-color: #fffbe6;
+    }
+    .page-title {
+      font-size: 28px;
+      text-align: center;
+      margin-top: 20px;
+      margin-bottom: 20px;
+      color: #0056b3;
+      font-weight: bold;
+      white-space: pre-wrap;
+      cursor: pointer;
+    }
+    #generatedText {
+      font-size: 18px;
+      text-align: right;
+      margin-bottom: 20px;
+      cursor: pointer;
+    }
+    
+    /* 表格樣式 (用於生成結果) */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      background-color: #fafafa;
+      border: 1px solid black;
+    }
+    th, td {
+      border: 1px solid black;
+      width: 50%;
+      height: 300px;
+      vertical-align: top;
+    }
+    .cell-content {
+      height: 270px;
+      border: 2px dashed #aaa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background-color: #f9f9f9;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: border-color 0.3s;
+    }
+    .cell-content:hover {
+      border-color: #0056b3;
+    }
+    .cell-content img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      border: none;
+    }
+    .cell-input {
+      width: 100%;
+      height: 30px;
+      font-size: 16px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      padding: 4px;
+      border-radius: 4px;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    textarea.cell-input { height: auto; resize: vertical; }
+    .text-display { font-size: 18px; cursor: pointer; color: #333; }
+    .text-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+    }
+
+    /* 按鈕共用樣式 */
+    button, input[type="submit"], .action-btn {
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      border-radius: 5px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      transition: all 0.3s;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    button:hover, .action-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+
+    /* 各別按鈕顏色 */
+    .btn-primary { background-color: #007bff; }
+    .btn-success { background-color: #28a745; } 
+    .btn-info { background-color: #17a2b8; }    
+    .btn-warning { background-color: #ffc107; color: #333; } 
+    .btn-danger { background-color: #dc3545; }   
+    .btn-purple { background-color: #6f42c1; }   
+    .btn-orange { background-color: #fd7e14; }   
+
+    /* 按鈕定位 */
+    #saveAllButton { position: absolute; top: 10px; right: 10px; }
+    #exportBtn { position: absolute; top: 10px; left: 10px; }
+    #pdfButton { position: absolute; top: 10px; left: 120px; }
+    #addNewButton { position: absolute; top: 10px; left: 230px; }
+    #cloudSaveBtn { position: absolute; top: 10px; left: 340px; }
+
+    .page { page-break-after: always; }
+    
+    /* 彈出層與遮罩 */
+    #overlay {
+      display: none;
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background-color: rgba(0,0,0,0.5); z-index: 999;
+    }
+    #popup {
+      display: none;
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 300px; padding: 20px;
+      background-color: white; border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2); z-index: 1000; text-align: center;
+    }
+    #popup button { margin: 10px; }
+
+    /* Footer 與 CC 授權 */
+    .footer-container {
+      position: fixed;
+      bottom: 10px;
+      width: 100%;
+      left: 0;
+      text-align: center;
+      pointer-events: none; /* 讓點擊穿透，避免擋住操作 */
+    }
+    .footer-content {
+      display: inline-block;
+      background-color: rgba(255,255,255,0.8);
+      padding: 5px 15px;
+      border-radius: 20px;
+      font-size: 12px;
+      color: #666;
+      pointer-events: auto;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    .footer-content a { color: #007bff; text-decoration: none; }
+    .footer-content a:hover { text-decoration: underline; }
+
+    #generatedContent { display: none; }
+    .row { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 10px; }
+    .column { flex: 1; }
+    .btn-group { margin-top: 10px; }
+
+    /* ========== 雲端檔案列表樣式 (卡片式) ========== */
+    .file-list-container {
+      max-height: 350px;
+      overflow-y: auto;
+      padding: 5px;
+      text-align: left;
+    }
+    .file-card {
+      background: white;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 12px 15px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.2s;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    .file-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      border-color: #b8daff;
+    }
+    .file-info {
+      flex: 1;
+    }
+    .file-title {
+      font-weight: 700;
+      font-size: 16px;
+      color: #333;
+      margin-bottom: 4px;
+    }
+    .file-meta {
+      font-size: 12px;
+      color: #777;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .file-badge {
+      background-color: #e2e6ea;
+      color: #495057;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+    .file-actions {
+      display: flex;
+      gap: 5px;
+    }
+    .file-btn {
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.2s;
+    }
+    .file-btn-load {
+      background-color: #e7f1ff;
+      color: #007bff;
+    }
+    .file-btn-load:hover { background-color: #007bff; color: white; }
+    .file-btn-del {
+      background-color: #fff5f5;
+      color: #dc3545;
+    }
+    .file-btn-del:hover { background-color: #dc3545; color: white; }
+
+    /* 列印設定 */
+    @media print {
+      .top-toolbar, .top-left-toolbar, #saveAllButton, .footer-container, #overlay, #popup, 
+      #exportBtn, #pdfButton, #addNewButton, #cloudSaveBtn, #importBtn {
+        display: none !important;
+      }
+      .container { box-shadow: none; width: 100%; }
+      body { background: white; margin: 0; padding: 0; }
+      .page-title.print-only { display: block; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 左上角工具列：雲端讀檔 -->
+  <div class="top-left-toolbar">
+    <button onclick="cloudLoadList()" class="action-btn btn-info" style="box-shadow: 0 2px 5px rgba(0,0,0,0.2); display:flex; align-items:center; gap:5px;">
+      <i class="fas fa-cloud-download-alt"></i> 雲端讀檔
+    </button>
+  </div>
+
+  <!-- 右上角工具列：設定與說明 -->
+  <div class="top-toolbar">
+    <button class="icon-btn" onclick="openSettings()" title="設定"><i class="fas fa-cog"></i></button>
+    <button class="icon-btn" onclick="openHelp()" title="說明與部署"><i class="fas fa-info-circle"></i></button>
+  </div>
+
+  <!-- 初始畫面 -->
+  <div id="initialScreen" class="container">
+    <button id="importBtn" class="btn-orange">匯入本機 JSON</button>
+    
+    <!-- 原本的 .cloud-btn-group 已移除，按鈕移至 .top-left-toolbar -->
+
+    <h1>計畫成果照片檔案生成器 <small style="font-size:0.5em; color:gray;">(雲端版)</small></h1>
+    
+    <!-- 字體切換開關 -->
+    <div style="text-align: right; margin-bottom: 10px;">
+        <label for="fontSwitch" style="cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; user-select: none;">
+            <input type="checkbox" id="fontSwitch" style="width: 16px; height: 16px; cursor: pointer;">
+            切換為標楷體
+        </label>
+    </div>
+
+    <div class="hint-box">
+      <i class="fas fa-lightbulb"></i> 操作提示<br>
+      Windows 截圖：Shift + Win + S<br>
+      Mac 截圖：Command + Shift + 4
+    </div>
+
+    <div>
+      <label for="titleInput">標題：</label>
+      <textarea id="titleInput" class="cell-input" rows="3" placeholder="請輸入計畫名稱或標題..."></textarea>
+    </div>
+    
+    <div class="row">
+      <div class="column">
+        <label for="textInput">輸入時間或地點等資訊：</label>
+        <input type="text" id="textInput" class="cell-input" placeholder="例如：2024/01/01 台北">
+      </div>
+      <div class="column">
+        <label for="alignmentSelect">選擇對齊方式：</label>
+        <select id="alignmentSelect" class="cell-input">
+          <option value="left">向左</option>
+          <option value="center" selected>置中</option>
+          <option value="right">向右</option>
+        </select>
+      </div>
+    </div>
+    
+    <div>
+      <label for="selectRows">生成幾組成果照片(一組2張)：</label>
+      <select id="selectRows" class="cell-input">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+      </select>
+    </div>
+
+    <div class="btn-group">
+      <button id="generateBtn" class="btn-primary">開始製作</button>
+    </div>
+  </div>
+
+  <!-- 生成的結果畫面 -->
+  <div id="generatedContent" class="container">
+    <!-- 功能按鈕群 -->
+    <button id="exportBtn" class="btn-success">匯出 JSON</button>
+    <button id="pdfButton" class="btn-success">另存 PDF</button>
+    <button id="addNewButton" class="btn-warning">返回修改</button>
+    
+    <!-- 雲端存檔按鈕 (結果畫面) -->
+    <button id="cloudSaveBtn" class="btn-info" onclick="cloudSaveData()"><i class="fas fa-cloud-upload-alt"></i> 雲端存檔</button>
+    
+    <button id="saveAllButton" class="btn-purple">一鍵打包 (JSON+PDF)</button>
+
+    <div id="generatedTitle" class="page-title"></div>
+    <div id="generatedText"></div>
+    <div id="generatedTableContainer"></div>
+  </div>
+
+  <!-- 隱藏輸入元件 -->
+  <input type="file" id="fileInput" accept="image/*" style="display:none;">
+  <input type="file" id="jsonImport" accept=".json" style="display:none;">
+
+  <!-- 舊版圖片貼上彈窗 -->
+  <div id="overlay"></div>
+  <div id="popup">
+    <p>請直接使用 Ctrl+V 貼上圖片，或按下「上傳圖片」</p>
+    <button id="uploadBtn" class="btn-primary">上傳圖片</button>
+    <button onclick="hidePopup()" class="btn-danger">取消</button>
+  </div>
+
+  <!-- Footer with CC License -->
+  <div class="footer-container">
+    <div class="footer-content">
+      Made by <a href="https://kentxchang.blogspot.tw" target="_blank">阿剛老師</a> | 
+      本工具採用 <a rel="license" href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">創用 CC BY-NC-SA 4.0 國際授權</a>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 核心變數與設定
+    // ==========================================
+    
+    // 1. 若想硬編碼 GAS URL，請填入此處
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwSAMBPcd4Cpu7Wve_vwQkCKpn8Hh_PH8QdYIvOKofha2Rfqs6k5PTuU-AExCcLi6fG/exec"; 
+
+    // 2. 完整的 GAS 後端程式碼 (用於一鍵複製)
+    const GAS_BACKEND_CODE = `/**
+ * 成果照片生成工具雲端後端 API
+ * 功能：處理資料的 CRUD (新增、讀取、更新、刪除)
+ * 特色：自動分塊處理以突破儲存格字元限制
+ */
+
+// 設定資料庫 (試算表) 的結構
+const DB_CONFIG = {
+  SHEET_NAME: "資料庫",
+  // 固定欄位：ID, 時間, 標題, 分類, 最後更新
+  // 之後的欄位 (F以後) 全部用於儲存分割後的 JSON 資料
+  HEADERS: ["ID", "建立時間", "標題", "分類", "最後更新", "資料片段_1"]
+};
+
+/**
+ * 處理 GET 請求
+ * 1. action=init: 初始化試算表
+ * 2. action=list: 取得所有檔案列表 (不含詳細內容，節省流量)
+ * 3. action=load: 根據 ID 取得完整檔案內容 (自動合併分塊)
+ */
+function doGet(e) {
+  const params = e.parameter;
+  const action = params.action || "list";
+  
+  try {
+    const sheet = getOrCreateSheet();
+    
+    if (action === "list") {
+      // 取得列表 (只回傳 ID, 標題, 分類, 時間)
+      const data = sheet.getDataRange().getValues();
+      const rows = data.slice(1);
+      
+      // 過濾掉空行
+      const list = rows.filter(r => r[0] !== "").map(r => ({
+        id: r[0],
+        created_at: formatTime(r[1]),
+        title: r[2],
+        category: r[3],
+        updated_at: formatTime(r[4])
+      }));
+      
+      // 依照更新時間降序排列
+      list.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+      
+      return responseJSON({ status: "success", data: list });
+      
+    } else if (action === "load") {
+      // 讀取特定檔案
+      const id = params.id;
+      if (!id) throw new Error("缺少檔案 ID");
+      
+      const data = sheet.getDataRange().getValues();
+      const rowIndex = data.findIndex(r => r[0] == id);
+      
+      if (rowIndex === -1) throw new Error("找不到該檔案");
+      
+      const row = data[rowIndex];
+      
+      // 合併資料片段 (從索引 5 開始的所有欄位)
+      let fullJsonString = "";
+      for (let i = 5; i < row.length; i++) {
+        fullJsonString += row[i];
+      }
+      
+      return responseJSON({ 
+        status: "success", 
+        data: JSON.parse(fullJsonString) 
+      });
+    }
+    
+    return responseJSON({ status: "error", message: "無效的動作" });
+    
+  } catch (err) {
+    return responseJSON({ status: "error", message: err.toString() });
+  }
+}
+
+/**
+ * 處理 POST 請求
+ * action=save: 儲存或更新 (自動分塊)
+ * action=delete: 刪除
+ */
+function doPost(e) {
+  try {
+    // 處理 postData
+    const postData = JSON.parse(e.postData.contents);
+    const action = postData.action;
+    const sheet = getOrCreateSheet();
+    
+    if (action === "save") {
+      const payload = postData.payload; // 包含 title, category, content(大JSON)
+      const id = payload.id || Utilities.getUuid(); // 如果沒ID就產生新的
+      const now = new Date();
+      
+      // 1. 準備要儲存的長字串
+      const jsonString = JSON.stringify(payload.content);
+      
+      // 2. 分塊處理 (Google Sheet 單一儲存格限制 50000 字元)
+      const CHUNK_SIZE = 48000; // 保險起見設 48000
+      const chunks = [];
+      for (let i = 0; i < jsonString.length; i += CHUNK_SIZE) {
+        chunks.push(jsonString.substring(i, i + CHUNK_SIZE));
+      }
+      
+      // 3. 檢查是否已存在 (更新或是新增)
+      const data = sheet.getDataRange().getValues();
+      let rowIndex = data.findIndex(r => r[0] == id);
+      let targetRow = 0;
+      
+      if (rowIndex !== -1) {
+        // 更新現有
+        targetRow = rowIndex + 1; // 轉為 Sheet 的行號 (1-based)
+        // 清除舊資料 (從第6欄開始往右清空)
+        const lastCol = sheet.getLastColumn();
+        if (lastCol >= 6) {
+           sheet.getRange(targetRow, 6, 1, lastCol - 5).clearContent();
+        }
+      } else {
+        // 新增
+        targetRow = sheet.getLastRow() + 1;
+      }
+      
+      // 4. 寫入基本資料
+      sheet.getRange(targetRow, 1).setValue(id);
+      if (rowIndex === -1) sheet.getRange(targetRow, 2).setValue(now); // 建立時間
+      sheet.getRange(targetRow, 3).setValue(payload.title);
+      sheet.getRange(targetRow, 4).setValue(payload.category);
+      sheet.getRange(targetRow, 5).setValue(now); // 更新時間
+      
+      // 5. 寫入分塊資料 (水平擴展)
+      if (chunks.length > 0) {
+        sheet.getRange(targetRow, 6, 1, chunks.length).setValues([chunks]);
+      }
+      
+      return responseJSON({ status: "success", id: id, message: "儲存成功" });
+      
+    } else if (action === "delete") {
+      const id = postData.id;
+      const data = sheet.getDataRange().getValues();
+      const rowIndex = data.findIndex(r => r[0] == id);
+      
+      if (rowIndex !== -1) {
+        sheet.deleteRow(rowIndex + 1);
+        return responseJSON({ status: "success", message: "刪除成功" });
+      } else {
+        return responseJSON({ status: "error", message: "找不到檔案 ID" });
+      }
+    }
+    
+    return responseJSON({ status: "error", message: "無效的 POST 動作" });
+    
+  } catch (err) {
+    return responseJSON({ status: "error", message: err.toString() });
+  }
+}
+
+// --- 輔助函式 ---
+
+// 取得或初始化 Sheet
+function getOrCreateSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(DB_CONFIG.SHEET_NAME);
+  
+  if (!sheet) {
+    sheet = ss.insertSheet(DB_CONFIG.SHEET_NAME);
+    // 初始化標頭
+    sheet.appendRow(DB_CONFIG.HEADERS);
+    // 凍結第一列
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// 格式化時間
+function formatTime(dateObj) {
+  if (!dateObj) return "";
+  return Utilities.formatDate(new Date(dateObj), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+}
+
+// 回傳 JSON 格式 (處理 CORS)
+function responseJSON(data) {
+  return ContentService.createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    // 全域變數
+    let currentCell = null;
+    let userTitle = '';
+    let currentDocId = null; // 用於記錄目前雲端檔案的 ID (若有)
+
+    // DOM 元素
+    const generateBtn = document.getElementById('generateBtn');
+    const importBtn = document.getElementById('importBtn');
+    const initialScreen = document.getElementById('initialScreen');
+    const generatedContent = document.getElementById('generatedContent');
+    const generatedTitle = document.getElementById('generatedTitle');
+    const generatedText = document.getElementById('generatedText');
+    const generatedTableContainer = document.getElementById('generatedTableContainer');
+    const exportBtn = document.getElementById('exportBtn');
+    const pdfButton = document.getElementById('pdfButton');
+    const saveAllButton = document.getElementById('saveAllButton');
+    const addNewButton = document.getElementById('addNewButton');
+    const fileInput = document.getElementById('fileInput');
+    const jsonImport = document.getElementById('jsonImport');
+    const overlay = document.getElementById('overlay');
+    const popup = document.getElementById('popup');
+    // 新增：字體切換開關
+    const fontSwitch = document.getElementById('fontSwitch');
+
+    // ==========================================
+    // 程式初始化邏輯
+    // ==========================================
+    window.addEventListener("load", () => {
+      initAppConfig();
+      loadLocalState();
+    });
+
+    // 處理 GAS URL 與 設定
+    function initAppConfig() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const configParam = urlParams.get('config');
+      
+      if (configParam) {
+        try {
+          // 解碼 Base64
+          const decodedUrl = atob(configParam);
+          if (decodedUrl.startsWith('http')) {
+            localStorage.setItem('gas_app_url', decodedUrl);
+            // 清除 URL 參數讓網址好看一點 (選用)
+            window.history.replaceState({}, document.title, window.location.pathname);
+            Swal.fire('設定成功', '已成功載入雲端設定！', 'success');
+          }
+        } catch (e) {
+          console.error('Config parse error', e);
+        }
+      }
+    }
+
+    function getGasUrl() {
+      // 優先順序：LocalStorage > Default Constant
+      // 注意：上面的 initAppConfig 已經把參數存入 LocalStorage，所以這裡讀 LS 即可
+      return localStorage.getItem('gas_app_url') || DEFAULT_GAS_URL;
+    }
+
+    // ==========================================
+    // 字體切換邏輯
+    // ==========================================
+    fontSwitch.addEventListener('change', function() {
+        if(this.checked) {
+            document.body.classList.add('font-kai');
+        } else {
+            document.body.classList.remove('font-kai');
+        }
+    });
+
+    // ==========================================
+    // 介面邏輯 (設定與說明)
+    // ==========================================
+
+    async function openSettings() {
+      const currentUrl = localStorage.getItem('gas_app_url') || '';
+      
+      const { value: formValues } = await Swal.fire({
+        title: '系統設定',
+        html:
+          `<div style="text-align:left">
+            <label>GAS Web App URL:</label>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <input id="swal-input1" class="swal2-input" type="password" placeholder="https://script.google.com/..." value="${currentUrl}" style="margin:0; flex:1;">
+              <button type="button" class="swal2-confirm swal2-styled" style="background-color:#dc3545; margin:0; padding: 0 15px; min-width: 50px;" onclick="clearStoredUrl()" title="清除儲存的網址"><i class="fas fa-trash-alt"></i></button>
+            </div>
+            <div style="font-size:0.8em; color:gray; margin-top:5px;">請輸入部署後的 Web App 網址</div>
+            
+            <hr style="margin:20px 0;">
+            <label>產生分享連結:</label>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="swal2-confirm swal2-styled" style="background-color:#17a2b8" onclick="generateShareLink()">產生連結與 QR Code</button>
+            </div>
+            <div id="share-result" style="margin-top:10px;"></div>
+          </div>`,
+        focusConfirm: false,
+        showCancelButton: true,
+        confirmButtonText: '儲存設定',
+        preConfirm: () => {
+          return {
+            url: document.getElementById('swal-input1').value
+          }
+        }
+      });
+
+      if (formValues) {
+        localStorage.setItem('gas_app_url', formValues.url.trim());
+        Swal.fire('已儲存', '設定已更新', 'success');
+      }
+    }
+
+    // 清除網址功能
+    function clearStoredUrl() {
+      // 清空輸入框
+      document.getElementById('swal-input1').value = '';
+      // 移除 LocalStorage
+      localStorage.removeItem('gas_app_url');
+      // 簡單提示
+      const toast = Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 1500,
+        timerProgressBar: true
+      });
+      toast.fire({
+        icon: 'success',
+        title: '已清除儲存的網址'
+      });
+    }
+
+    function generateShareLink() {
+      const url = localStorage.getItem('gas_app_url');
+      if (!url) {
+        document.getElementById('share-result').innerHTML = '<span style="color:red">請先輸入並儲存 GAS URL</span>';
+        return;
+      }
+      
+      const baseUrl = window.location.href.split('?')[0];
+      const configParam = btoa(url); // Base64 編碼
+      const longUrl = `${baseUrl}?config=${configParam}`;
+      
+      // 使用 QuickChart 生成 QR Code
+      const qrApi = `https://quickchart.io/qr?text=${encodeURIComponent(longUrl)}&size=200`;
+      
+      document.getElementById('share-result').innerHTML = `
+        <div style="margin-top:10px; padding:10px; background:#f1f1f1; border-radius:5px;">
+          <p style="word-break: break-all; font-size:12px; margin-bottom:10px;">
+            分享連結: <br><a href="${longUrl}" target="_blank">${longUrl}</a>
+          </p>
+          <img src="${qrApi}" alt="QR Code" style="border:1px solid #ccc;"/>
+        </div>
+      `;
+    }
+
+    function openHelp() {
+      Swal.fire({
+        title: '部署說明',
+        width: '800px',
+        html: `
+          <div style="text-align:left; font-size:14px; max-height:400px; overflow-y:auto;">
+            <h3>部署步驟：</h3>
+            <ol>
+              <li>建立 Google Sheet，點選「擴充功能」>「Apps Script」。</li>
+              <li>清空編輯器，貼上後端程式碼 (下方按鈕複製)。</li>
+              <li>點選「部署」>「新增部署作業」。</li>
+              <li>選擇「網頁應用程式」。</li>
+              <li>說明：任意填寫；執行身分：<strong>我自己</strong>；誰可以存取：<strong>所有人</strong> (重要!)。</li>
+              <li>複製產生的網址，回到本工具點選設定 (⚙️) 貼上。</li>
+            </ol>
+            <button class="btn-primary" onclick="copyGasCode()">複製完整 GAS 程式碼</button>
+            <p style="margin-top:10px; font-size:12px; color:gray;">點擊按鈕後，程式碼將複製到剪貼簿。</p>
+            
+            <hr>
+            <label>後端程式碼預覽：</label>
+            <textarea readonly style="width:100%; height:150px; font-size:12px; font-family:monospace; background:#f9f9f9; border:1px solid #ddd;">${GAS_BACKEND_CODE}</textarea>
+          </div>
+        `,
+        showCloseButton: true,
+        showConfirmButton: false
+      });
+    }
+
+    function copyGasCode() {
+        navigator.clipboard.writeText(GAS_BACKEND_CODE).then(() => {
+            Swal.showValidationMessage('已複製成功！請至 GAS 貼上');
+        }).catch(err => {
+            Swal.showValidationMessage('複製失敗，請手動複製下方文字框');
+        });
+    }
+
+    // ==========================================
+    // 雲端功能邏輯 (API 串接)
+    // ==========================================
+
+    // 1. 雲端讀取列表
+    async function cloudLoadList() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) return Swal.fire('錯誤', '請先至設定 (⚙️) 輸入 GAS URL', 'error');
+
+      Swal.fire({ title: '讀取中...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      try {
+        const response = await fetch(`${gasUrl}?action=list`);
+        const result = await response.json();
+        Swal.close();
+
+        if (result.status === 'success') {
+          showCloudListModal(result.data);
+        } else {
+          throw new Error(result.message);
+        }
+      } catch (e) {
+        Swal.fire('讀取失敗', e.message, 'error');
+      }
+    }
+
+    // 顯示檔案列表選單 (現代化卡片式設計)
+    function showCloudListModal(dataList) {
+      if (dataList.length === 0) return Swal.fire('提示', '雲端目前沒有檔案', 'info');
+
+      // 產生列表 HTML (Flexbox Card Style)
+      let listHtml = `<div class="file-list-container">`;
+      listHtml += `<input id="searchKeyword" class="swal2-input" placeholder="搜尋標題或分類..." style="margin-bottom:15px; width: calc(100% - 22px);">`;
+      
+      listHtml += `<div id="fileListBody">`;
+      dataList.forEach(item => {
+        // 卡片結構
+        listHtml += `
+          <div class="file-card" data-search="${item.title} ${item.category}">
+            <div class="file-info">
+              <div class="file-title">${item.title}</div>
+              <div class="file-meta">
+                <span class="file-badge">${item.category}</span>
+                <i class="far fa-clock"></i> ${item.updated_at.split(' ')[0]}
+              </div>
+            </div>
+            <div class="file-actions">
+              <button class="file-btn file-btn-load" onclick="loadCloudFile('${item.id}')">
+                <i class="fas fa-folder-open"></i> 開啟
+              </button>
+              <button class="file-btn file-btn-del" onclick="deleteCloudFile('${item.id}')">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            </div>
+          </div>`;
+      });
+      listHtml += `</div></div>`;
+
+      Swal.fire({
+        title: '雲端檔案列表',
+        html: listHtml,
+        width: '600px', // 加寬一點讓卡片好看
+        showConfirmButton: false,
+        showCloseButton: true,
+        didOpen: () => {
+            // 綁定搜尋功能
+            document.getElementById('searchKeyword').addEventListener('input', (e) => {
+                const keyword = e.target.value.toLowerCase();
+                const cards = document.querySelectorAll('.file-card');
+                cards.forEach(card => {
+                    const text = card.getAttribute('data-search').toLowerCase();
+                    card.style.display = text.includes(keyword) ? 'flex' : 'none';
+                });
+            });
+        }
+      });
+    }
+
+    // 2. 讀取單一檔案
+    async function loadCloudFile(id) {
+      const gasUrl = getGasUrl();
+      Swal.fire({ title: '下載檔案中...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      try {
+        const response = await fetch(`${gasUrl}?action=load&id=${id}`);
+        const result = await response.json();
+        Swal.close();
+
+        if (result.status === 'success') {
+          const fileData = result.data;
+          currentDocId = id; // 記住目前編輯的 ID
+          // 呼叫原本的產生邏輯
+          generateContent(true, fileData); 
+          Swal.fire('成功', '檔案已載入', 'success');
+        } else {
+          throw new Error(result.message);
+        }
+      } catch (e) {
+        Swal.fire('載入失敗', e.message, 'error');
+      }
+    }
+
+    // 3. 刪除檔案
+    async function deleteCloudFile(id) {
+      const gasUrl = getGasUrl();
+      
+      const confirm = await Swal.fire({
+        title: '確定刪除?',
+        text: "刪除後無法復原！",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: '是的，刪除它'
+      });
+
+      if (!confirm.isConfirmed) return;
+
+      Swal.fire({ title: '刪除中...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      try {
+        const response = await fetch(gasUrl, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'delete', id: id })
+        });
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+           Swal.fire('已刪除', '檔案已移除', 'success').then(() => cloudLoadList()); // 重新整理列表
+        } else {
+           throw new Error(result.message);
+        }
+      } catch (e) {
+        Swal.fire('刪除失敗', e.message, 'error');
+      }
+    }
+
+    // 4. 雲端存檔
+    async function cloudSaveData() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) return Swal.fire('錯誤', '請先至設定 (⚙️) 輸入 GAS URL', 'error');
+
+      // 詢問檔名與分類
+      const { value: formValues } = await Swal.fire({
+        title: '儲存至雲端',
+        html:
+          `<label>檔案標題</label>
+           <input id="save-title" class="swal2-input" value="${document.getElementById('titleInput').value}">
+           <label>分類 (例如: 112年度, 科學展覽...)</label>
+           <input id="save-category" class="swal2-input" list="categoryList">
+           <datalist id="categoryList">
+             <option value="未分類">
+             <option value="計畫成果">
+             <option value="活動紀錄">
+           </datalist>`,
+        focusConfirm: false,
+        showCancelButton: true,
+        confirmButtonText: '開始上傳',
+        preConfirm: () => {
+          return {
+            title: document.getElementById('save-title').value || '未命名',
+            category: document.getElementById('save-category').value || '未分類'
+          }
+        }
+      });
+
+      if (!formValues) return;
+
+      Swal.fire({ title: '資料處理中 (壓縮圖片)...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      // 準備資料
+      try {
+        const contentData = await prepareDataForExport(); // 改寫這個函數使其支援非同步 (圖片壓縮)
+        
+        const payload = {
+            id: currentDocId, // 如果是新檔則為 null
+            title: formValues.title,
+            category: formValues.category,
+            content: contentData
+        };
+
+        // 發送請求
+        Swal.update({ title: '上傳至 Google Sheets...' });
+        
+        // 使用 fetch POST，加上 CORS 模式 (no-cors 拿不到回傳，cors 需後端配合)
+        // GAS 的 ContentService 預設會 redirect，fetch 通常能處理
+        const response = await fetch(gasUrl, {
+          method: "POST",
+          body: JSON.stringify({ action: "save", payload: payload }),
+          headers: { "Content-Type": "text/plain;charset=utf-8" } // 避免 preflight option 請求失敗，用 text/plain 騙過瀏覽器
+        });
+
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+          currentDocId = result.id; // 更新目前的 ID
+          Swal.fire('儲存成功', '檔案已安全儲存至雲端！', 'success');
+        } else {
+          throw new Error(result.message);
+        }
+
+      } catch (e) {
+        Swal.fire('儲存失敗', e.message, 'error');
+      }
+    }
+
+    // ==========================================
+    // 圖片處理與資料準備 (Canvas 壓縮)
+    // ==========================================
+    
+    // 修改原有的 exportData 邏輯，使其能回傳資料物件，並處理圖片壓縮
+    async function prepareDataForExport() {
+      const tableClone = generatedTableContainer.cloneNode(true);
+      const cellContents = tableClone.querySelectorAll('.cell-content');
+      
+      // 使用 Promise.all 處理所有圖片壓縮
+      const promises = Array.from(cellContents).map(async (cell) => {
+        const img = cell.querySelector('img');
+        if (img) {
+          // 壓縮圖片
+          const compressedBase64 = await resizeImage(img.src, 800, 0.6);
+          cell.textContent = "image:" + compressedBase64;
+        }
+      });
+      
+      await Promise.all(promises);
+
+      const exportData = {
+        title: document.getElementById('titleInput').value,
+        text: document.getElementById('textInput').value,
+        alignment: document.getElementById('alignmentSelect').value,
+        rowCount: document.getElementById('selectRows').value,
+        tableHTML: tableClone.innerHTML
+      };
+      
+      return exportData;
+    }
+
+    // Canvas 圖片壓縮工具函式
+    function resizeImage(base64Str, maxWidth = 800, quality = 0.6) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.src = base64Str;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          // 轉回 Base64，並壓縮品質
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => {
+            // 如果載入失敗 (例如是截斷的資料)，原樣回傳避免卡死
+            resolve(base64Str); 
+        }
+      });
+    }
+
+    // ==========================================
+    // 原始邏輯保留區 (生成、PDF、匯出...)
+    // ==========================================
+    
+    // 生成內容
+    function generateContent(isImport = false, importData = null) {
+      if (isImport && importData) {
+        userTitle = importData.title;
+        document.getElementById('titleInput').value = importData.title;
+        document.getElementById('textInput').value = importData.text;
+        document.getElementById('alignmentSelect').value = importData.alignment;
+        document.getElementById('selectRows').value = importData.rowCount;
+      } else {
+        userTitle = document.getElementById('titleInput').value;
+      }
+      const text = document.getElementById('textInput').value;
+      const rowCount = parseInt(document.getElementById('selectRows').value);
+      const alignment = document.getElementById('alignmentSelect').value;
+
+      generatedTitle.innerText = userTitle;
+      generatedText.textContent = text;
+      generatedText.style.textAlign = alignment;
+
+      if (isImport && importData && importData.tableHTML) {
+        generatedTableContainer.innerHTML = importData.tableHTML;
+        // 處理圖片還原
+        const cellContents = generatedTableContainer.querySelectorAll('.cell-content');
+        cellContents.forEach(cell => {
+          const txt = cell.textContent.trim();
+          if (txt.startsWith("image:")) {
+            const src = txt.substring("image:".length);
+            cell.innerHTML = "";
+            const img = document.createElement("img");
+            img.src = src;
+            cell.appendChild(img);
+            cell.style.border = "1px solid black"; // 修正樣式
+          }
+        });
+        enableTextEditing();
+      } else {
+        // 新增模式
+        currentDocId = null; // 重置 ID
+        let tableHTML = '';
+        for (let i = 0; i < rowCount; i++) {
+          if (i % 3 === 0) {
+            tableHTML += `<div class="page">`;
+            if (i >= 3) {
+              tableHTML += `<div class="page-title print-only">${userTitle}</div>`;
+            }
+            tableHTML += `<table style="border: 1px solid black;">`;
+          }
+          tableHTML += '<tr>';
+          for (let j = 0; j < 2; j++) {
+            tableHTML += `
+              <td>
+                <div class="cell-content" onclick="showPopup(this)">點擊此處上傳或貼上圖片</div>
+                <div class="text-container">
+                  <input type="text" class="cell-input" onblur="handleTextSubmit(this)">
+                </div>
+              </td>`;
+          }
+          tableHTML += '</tr>';
+          if (i % 3 !== 2 && i === rowCount - 1) {
+            tableHTML += '</table></div>';
+          } else if (i % 3 === 2) {
+            tableHTML += '</table></div>';
+          }
+        }
+        generatedTableContainer.innerHTML = tableHTML;
+      }
+      initialScreen.style.display = 'none';
+      generatedContent.style.display = 'block';
+    }
+
+    generateBtn.addEventListener('click', () => {
+      generateContent();
+    });
+
+    addNewButton.addEventListener('click', () => {
+      currentDocId = null; // 重置 ID
+      const currentTitle = generatedTitle.innerText;
+      document.getElementById('titleInput').value = currentTitle;
+      document.getElementById('textInput').value = "";
+      initialScreen.style.display = 'block';
+      generatedContent.style.display = 'none';
+    });
+
+    // 匯出 JSON (本地)
+    async function exportLocalJson() {
+      const exportData = await prepareDataForExport();
+      let fileName = exportData.title + "_" + exportData.text;
+      fileName = fileName.replace(/[\\\/:*?"<>|]/g, "") + ".json";
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData));
+      const downloadAnchorNode = document.createElement('a');
+      downloadAnchorNode.setAttribute("href", dataStr);
+      downloadAnchorNode.setAttribute("download", fileName);
+      document.body.appendChild(downloadAnchorNode);
+      downloadAnchorNode.click();
+      downloadAnchorNode.remove();
+    }
+    
+    exportBtn.addEventListener('click', exportLocalJson);
+
+    // 另存 PDF (維持原邏輯)
+    function savePDF() {
+      // 複製一份來做 PDF，避免影響當前畫面
+      const clone = generatedContent.cloneNode(true);
+      // 移除按鈕
+      const btns = clone.querySelectorAll('button');
+      btns.forEach(btn => btn.style.display = 'none');
+      
+      // PDF 版面調整
+      clone.style.transform = 'scale(0.95)';
+      clone.style.transformOrigin = 'top left';
+      clone.style.width = "95%";
+      
+      const imgs = clone.querySelectorAll('.cell-content img');
+      imgs.forEach(img => {
+        img.style.width = "auto";
+        img.style.height = "auto";
+        img.style.maxWidth = "100%";
+        img.style.maxHeight = "100%";
+      });
+      
+      const cells = clone.querySelectorAll('.cell-content');
+      cells.forEach(cell => {
+        if (!cell.querySelector('img')) {
+          cell.textContent = "";
+        }
+      });
+      
+      const pages = clone.querySelectorAll('.page');
+      pages.forEach(page => {
+        page.style.pageBreakAfter = 'always';
+      });
+      if (pages.length > 0) {
+        pages[pages.length - 1].style.pageBreakAfter = 'auto';
+      }
+      
+      const opt = {
+        margin: 0,
+        filename: `${document.getElementById('titleInput').value}_${document.getElementById('textInput').value}.pdf`
+                    .replace(/[\\\/:*?"<>|]/g, ""),
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: 'pt', format: 'a4', orientation: 'portrait' }
+      };
+      html2pdf().set(opt).from(clone).save();
+    }
+
+    pdfButton.addEventListener('click', savePDF);
+
+    saveAllButton.addEventListener('click', async () => {
+      await exportLocalJson();
+      setTimeout(() => {
+        savePDF();
+      }, 1000);
+    });
+
+    // 匯入處理
+    importBtn.addEventListener('click', () => jsonImport.click());
+
+    jsonImport.addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const importData = JSON.parse(e.target.result);
+            generateContent(true, importData);
+          } catch (error) {
+            Swal.fire("錯誤", "匯入檔案格式錯誤！", "error");
+          }
+        };
+        reader.readAsText(file);
+      }
+    });
+
+    // 圖片貼上與上傳邏輯 (優化)
+    function showPopup(cell) {
+      currentCell = cell;
+      currentCell.contentEditable = true;
+      currentCell.focus();
+      overlay.style.display = 'block';
+      popup.style.display = 'block';
+      
+      // 綁定一次性 Paste
+      currentCell.addEventListener('paste', async function handlePaste(event) {
+        event.preventDefault(); // 阻止預設貼上
+        const items = event.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf('image') !== -1) {
+            const file = items[i].getAsFile();
+            await processImageFile(file);
+            break;
+          }
+        }
+      }, { once: true });
+    }
+
+    function hidePopup() {
+      overlay.style.display = 'none';
+      popup.style.display = 'none';
+      if (currentCell) currentCell.contentEditable = false;
+    }
+
+    document.getElementById('uploadBtn').addEventListener('click', () => {
+      hidePopup();
+      fileInput.onchange = async function() {
+        const file = fileInput.files[0];
+        if (file && file.type.startsWith('image/')) {
+          await processImageFile(file);
+        }
+      };
+      fileInput.click();
+    });
+
+    // 統一處理圖片顯示
+    function processImageFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          currentCell.innerHTML = '';
+          currentCell.appendChild(img);
+          currentCell.style.border = '1px solid black';
+          currentCell.contentEditable = false;
+          hidePopup(); // 確保關閉
+          resolve();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 文字編輯處理
+    function handleTextSubmit(input) {
+      const text = input.value.trim();
+      if (text === "") return;
+      const displayDiv = document.createElement('div');
+      displayDiv.className = 'text-display';
+      displayDiv.textContent = text;
+      displayDiv.addEventListener('click', function() {
+        const newInput = document.createElement('input');
+        newInput.type = 'text';
+        newInput.className = 'cell-input';
+        newInput.value = text;
+        newInput.onblur = () => handleTextSubmit(newInput);
+        displayDiv.parentNode.replaceChild(newInput, displayDiv);
+        newInput.focus();
+      });
+      input.parentNode.replaceChild(displayDiv, input);
+    }
+
+    function enableTextEditing() {
+      document.querySelectorAll('.text-display').forEach(div => {
+        div.addEventListener('click', function() {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'cell-input';
+          input.value = div.textContent.trim();
+          input.onblur = () => handleTextSubmit(input);
+          div.parentNode.replaceChild(input, div);
+          input.focus();
+        });
+      });
+    }
+
+    // 標題編輯
+    [generatedTitle, generatedText].forEach(el => {
+        el.addEventListener('click', function() {
+            this.contentEditable = true;
+            this.style.border = '1px dashed #ccc';
+            this.focus();
+        });
+        el.addEventListener('blur', function() {
+            this.contentEditable = false;
+            this.style.border = 'none';
+        });
+    });
+
+    // LocalStorage State 管理
+    function saveState() {
+      // 僅儲存 UI 狀態，不自動存雲端
+      let stateObj = {};
+      
+      // 新增：儲存字體偏好
+      stateObj.useKaiFont = document.body.classList.contains('font-kai');
+
+      if (initialScreen.style.display !== "none") {
+        stateObj.state = "initial";
+        stateObj.title = document.getElementById("titleInput").value;
+        stateObj.text = document.getElementById("textInput").value;
+        stateObj.alignment = document.getElementById("alignmentSelect").value;
+        stateObj.rowCount = document.getElementById("selectRows").value;
+      } else if (generatedContent.style.display !== "none") {
+        stateObj.state = "generated";
+        stateObj.title = generatedTitle.innerText;
+        stateObj.text = generatedText.textContent;
+        stateObj.alignment = document.getElementById("alignmentSelect").value;
+        stateObj.rowCount = document.getElementById("selectRows").value;
+        stateObj.tableHTML = generatedTableContainer.innerHTML;
+        stateObj.currentDocId = currentDocId; // 記住 ID
+      }
+      localStorage.setItem("myAppData", JSON.stringify(stateObj));
+    }
+
+    function loadLocalState() {
+      const saved = localStorage.getItem("myAppData");
+      if (saved) {
+        try {
+            const data = JSON.parse(saved);
+            
+            // 新增：還原字體偏好
+            if (data.useKaiFont) {
+                document.body.classList.add('font-kai');
+                fontSwitch.checked = true;
+            }
+
+            if (data.state === "generated") {
+              currentDocId = data.currentDocId || null;
+              generateContent(true, data);
+            } else {
+              document.getElementById("titleInput").value = data.title || "";
+              document.getElementById("textInput").value = data.text || "";
+              document.getElementById("alignmentSelect").value = data.alignment || "center";
+              document.getElementById("selectRows").value = data.rowCount || "1";
+            }
+        } catch(e) { console.log('Local state parse error'); }
+      }
+    }
+    window.addEventListener("beforeunload", saveState);
+
+  </script>
+</body>
+</html>
